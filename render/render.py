@@ -309,10 +309,10 @@ def rule_lines(section):
 
 
 def rule_map(title, anchor, sections):
-    """The table of contents at the top: the sections that have rules, the first two of them open."""
+    """The table of contents at the top: the sections that have rules, only the first of them open."""
     def part(index, section):
         rules = len(section["rules"])
-        opened = " open" if index < 2 else ""
+        opened = " open" if index == 0 else ""
         return (f'<li><details class="part"{opened}><summary>{html.escape(section["title"], quote=False)} '
                 f'<span class="no">{rules} rule{"" if rules == 1 else "s"}</span></summary>'
                 f'{rule_lines(section)}</details></li>')

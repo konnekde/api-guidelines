@@ -380,15 +380,15 @@ class RenderTest(unittest.TestCase):
         guide = between(page, '<ul class="contents">', "</ul></div>")
         self.assertIn('<li><details class="part" open><summary>1. A <span class="no">1 rule</span></summary><ul>'
                       + rule_line("G1.1", "m", "must", "one") + "</ul></details></li>", guide)
-        self.assertIn('<li><details class="part" open><summary>2. B <span class="no">2 rules</span></summary><ul>'
+        self.assertIn('<li><details class="part"><summary>2. B <span class="no">2 rules</span></summary><ul>'
                       + rule_line("G2.1", "s", "should", "two")
                       + rule_line("G2.2", "d", "don't", "three") + "</ul></details></li>", guide)
 
-    def test_map_opens_the_first_two_sections_with_rules_of_each_column_and_skips_sections_without(self):
+    def test_map_opens_only_the_first_section_with_rules_of_each_column_and_skips_sections_without(self):
         page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
         header = between(page, '<div class="map"', '<p class="key">')
         self.assertEqual(re.findall(r'<details class="part"( open)?><summary>(\d)\.', header),
-                         [(" open", "1"), (" open", "2"), ("", "3"), ("", "4"), (" open", "1")])
+                         [(" open", "1"), ("", "2"), ("", "3"), ("", "4"), (" open", "1")])
         self.assertNotIn("Plain", header)
 
     def test_map_has_no_colour_squares_and_no_legend(self):
