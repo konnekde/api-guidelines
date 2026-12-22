@@ -47,6 +47,7 @@ OWASP_ASVS_PAGES = {  # the chapters cited so far
     "16": "0x25-V16-Security-Logging-and-Error-Handling.md",
 }
 RULE_NUMBER =re.compile(r"(?<![\w.#])[GS]\d+\.\d+\b")
+# BRAND and LOGO are proprietary to konnek.de and not covered by the Apache License of this repository, see NOTICE.
 # The name in running text links to the website, styled as there; not in code, addresses or words like konnekde.
 BRAND = '<a class="brand" href="https://konnek.de">konnek</a>'
 BRAND_NAME = re.compile(r"(?<![\w./@-])konnek(?![\w-]|\.\w)")

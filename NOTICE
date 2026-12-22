@@ -1,0 +1,8 @@
+konnek API guide
+Copyright 2026 konnek (https://konnek.de)
+
+The texts and the code in this repository are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The design is not. It is proprietary to konnek.de, all rights reserved: the name konnek, the konnek logo and
+wordmark, and the visual design of the rendered page (colours, typography and layout, in render/style.css and in the
+constants LOGO and BRAND of render/render.py). If you publish your own version, use your own name, logo and design.

@@ -1,3 +1,5 @@
+/* Copyright 2026 konnek (https://konnek.de). All rights reserved. This design is proprietary to konnek.de and not
+   covered by the Apache License of this repository, see NOTICE. */
 /* Colours are those of konnek.tech (:root in konnekde.github.io/style.css). The site has no dark mode and no
    pale blue, so --s and the dark values are mixed from its navy: light value first, dark value second. */
 :root{color-scheme:light dark;

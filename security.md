@@ -61,6 +61,8 @@ The OAuth token endpoint is different: it uses the error codes of RFC 6749 §5.2
 - don't: put keys, tokens or secrets in error responses or logs [OWASP ASVS 16.5.1, OWASP ASVS 16.2.5]
 
 ## Licence
+The texts of this guide are licensed under the Apache License 2.0. The design of the rendered page, the logo and the name are proprietary to [konnek](https://konnek.de) and not covered by that licence.
+
 OWASP texts are CC BY-SA 4.0: adapted or translated passages must carry the same licence. We therefore write these rules in our own words and cite OWASP. RFC text may be quoted unchanged with credit.
 
 ## Links

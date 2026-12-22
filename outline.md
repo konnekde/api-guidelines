@@ -78,6 +78,8 @@ To be written last, from the rules above and those in [security.md](security.md)
 - gRPC and protobuf specifics are left out.
 
 ## Licence
+The texts of this guide are licensed under the Apache License 2.0. The design of the rendered page, the logo and the name are proprietary to [konnek](https://konnek.de) and not covered by that licence.
+
 AIP content is CC BY 4.0, code samples Apache 2.0. We credit Google, link the source and say that we changed it. For the OWASP sources, see the licence note in [security.md](security.md).
 
 ## Left out on purpose (decided 2026-12-22)
