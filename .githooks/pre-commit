@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#
+# Pre-commit hook: no Claude/Anthropic attribution in this repository. It checks
+#   the author and the committer of the commit
+#   the lines added to staged files (.githooks itself is left out, it has to name the patterns)
+# The commit message does not exist yet at this point; .githooks/commit-msg checks it.
+# Activate once per clone: git config core.hooksPath .githooks
+#
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+ATTRIBUTION='(co-authored|assisted|generated|written|created)[- ](by|with).*(claude|anthropic)|claude-session:'
+
+fail() {
+    echo ""
+    echo "[pre-commit] $1"
+    exit 1
+}
+
+for role in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+    ident=$(git var "$role")
+    if grep -q -i -E 'claude|anthropic' <<<"$ident"; then
+        fail "$role is '${ident% * *}'. Set user.name and user.email to a person or to konnekde."
+    fi
+done
+
+added=$(git diff --cached --no-color --no-ext-diff --unified=0 --diff-filter=ACMR -- . ':(exclude).githooks' | grep -E '^\+' || true)
+if grep -i -E "$ATTRIBUTION" <<<"$added"; then
+    fail "A staged file names Claude or Anthropic as an author (lines above). Remove that."
+fi

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Never record Claude/Anthropic as co-author: removes the known attribution lines from the commit message and
+# stops the commit if another one is left. Also needed because a local core.hooksPath bypasses a global hook.
+# Activate once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+sed -i -E '/^[Cc]o-[Aa]uthored-[Bb]y:.*([Cc]laude|[Aa]nthropic)/d; /Generated with \[Claude Code\]/d; /^Claude-Session:/d' "$1"
+sed -i -e :a -e '/^\n*$/{$d;N;ba' -e '}' "$1"
+
+if grep -n -i -E '(co-authored|signed-off|assisted|generated|written|created)[- ](by|with).*(claude|anthropic)|claude-session:' "$1"; then
+    echo ""
+    echo "[commit-msg] The commit message names Claude or Anthropic as an author (lines above). Remove that."
+    exit 1
+fi
