@@ -21,6 +21,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUTPUT = ROOT / "target" / "index.html"
 LEVELS = {"must": "m", "should": "s", "don't": "d"}  # level -> CSS class
+LEVEL_NAMES = {css: level for level, css in LEVELS.items()}
+JUMP_BUTTON = ('<button type="button" aria-expanded="false" aria-controls="jump-panel" '
+               'aria-label="Open the table of contents"><svg width="20" height="20" viewBox="0 0 16 16" '
+               'fill="currentColor" aria-hidden="true"><path d="M5 3.5h9a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1Zm0 4h9a.5.5 '
+               '0 0 1 0 1H5a.5.5 0 0 1 0-1Zm0 4h9a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1ZM2.5 3a.75.75 0 1 1 0 1.5.75.75 0 0 '
+               '1 0-1.5Zm0 4a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Zm0 4a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z">'
+               '</path></svg></button>')
 PAGES = {"outline.md": "#guide", "security.md": "#security"}  # links between the files -> anchors on the page
 RFC = re.compile(r"RFC (\d+)( §[\d.]*\d(?:, §[\d.]*\d)*)?")
 STANDARD_WEBHOOKS = "https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md"
@@ -58,7 +65,7 @@ LOGO = ('<a class="logo" href="https://konnek.de" aria-label="konnek">'
         '<text x="0" y="37.8" font-family="\'Space Grotesk\', sans-serif" font-weight="400" font-size="36" '
         'letter-spacing="1.2" fill="currentColor">konnek</text></svg></a>')
 SCRIPT = """{
-const button = document.getElementById("all"), examples = [...document.querySelectorAll("details")];
+const button = document.getElementById("all"), examples = [...document.querySelectorAll(".rules details")];
 const allOpen = () => examples.every(example => example.open);
 const label = () => button.textContent = allOpen() ? "Close all examples" : "Open all examples";
 button.addEventListener("click", () => {
@@ -67,6 +74,42 @@ button.addEventListener("click", () => {
   label();
 });
 for (const example of examples) example.addEventListener("toggle", label);
+
+// The floating table of contents: opens on click; a link, a click outside or Escape closes it.
+const jump = document.querySelector(".jump"), toggle = jump.querySelector("button"), panel = document.getElementById("jump-panel");
+const links = [...panel.querySelectorAll("a")], targets = links.map(link => document.getElementById(link.hash.slice(1)));
+let current;
+const mark = () => {  // the last section or rule whose beginning has reached the top of the window
+  const passed = targets.findLastIndex(target => target.getBoundingClientRect().top <= 25);
+  if (links[passed] === current) return;
+  current?.removeAttribute("aria-current");
+  current = links[passed];
+  current?.setAttribute("aria-current", "location");
+};
+const show = open => {
+  panel.hidden = !open;
+  toggle.setAttribute("aria-expanded", open);
+  toggle.setAttribute("aria-label", open ? "Close the table of contents" : "Open the table of contents");
+  if (open && current) panel.scrollTop = current.offsetTop - panel.clientHeight / 3;
+};
+toggle.addEventListener("click", () => show(panel.hidden));
+panel.addEventListener("click", event => { if (event.target.closest("a")) show(false); });
+document.addEventListener("click", event => { if (!jump.contains(event.target)) show(false); });
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || panel.hidden) return;
+  show(false);
+  toggle.focus();
+});
+let waiting = false;
+const later = () => {
+  if (waiting) return;
+  waiting = true;
+  requestAnimationFrame(() => { waiting = false; mark(); });
+};
+addEventListener("scroll", later, {passive: true});
+addEventListener("resize", later, {passive: true});
+mark();
+jump.hidden = false;
 }"""
 
 
@@ -129,6 +172,21 @@ def inline(text, sources=False):
     while "\0" in text:  # a link label can itself hold parked code
         text = re.sub("\0(\\d+)\0", lambda m: kept[int(m[1])], text)
     return text + small
+
+
+def short_title(text):
+    """The first clause of a rule for the table of contents: no source, no links, inline code kept."""
+    kept = []  # code is parked, so that the cuts below cannot split it
+
+    def keep(match):
+        kept.append(f"<code>{html.escape(match[1], quote=False)}</code>")
+        return f"\0{len(kept) - 1}\0"
+
+    text = re.sub(r"`([^`]+)`", keep, text)
+    text = re.sub(r"\s*\[[^\]]*\](?!\()", "", text)  # [source], with the space before it
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)  # [label](url) -> label
+    text = re.split(r";|: | \(", text, maxsplit=1)[0].strip().removesuffix(":").strip()
+    return re.sub("\0(\\d+)\0", lambda m: kept[int(m[1])], html.escape(text, quote=False))
 
 
 def slug(prefix, heading):
@@ -242,24 +300,42 @@ def render_document(markdown, prefix, examples=None):
     return "\n".join(out).replace("<!--rules-->", ""), sections
 
 
+def rule_lines(section):
+    """One line per rule: number, level in its colour and short title, all one link to the rule."""
+    lines = "".join(
+        f'<li class="{css}"><a href="#{number}"><span class="no">{number}</span><b class="lv">{LEVEL_NAMES[css]}</b>'
+        f'<span class="what">{short_title(text)}</span></a></li>' for number, css, text in section["rules"])
+    return f"<ul>{lines}</ul>"
+
+
 def rule_map(title, anchor, sections):
-    """The coloured squares at the top: one per rule, each a link to it."""
-    def row(section):
-        squares = "".join(f'<a class="{css}" href="#{number}" title="{number} {html.escape(text)}" '
-                          f'aria-label="Rule {number}"></a>' for number, css, text in section["rules"])
-        name = html.escape(re.sub(r"^\d+\. ", "", section["title"]))
-        return f'<li><a href="#{section["id"]}">{name}</a><span>{squares}</span></li>'
+    """The table of contents at the top: the sections that have rules, only the first of them open."""
+    def part(index, section):
+        rules = len(section["rules"])
+        opened = " open" if index == 0 else ""
+        return (f'<li><details class="part"{opened}><summary>{html.escape(section["title"], quote=False)} '
+                f'<span class="no">{rules} rule{"" if rules == 1 else "s"}</span></summary>'
+                f'{rule_lines(section)}</details></li>')
 
     classes = [css for section in sections for _, css, _ in section["rules"]]
     count = (f'{len(classes)} rules: {classes.count("m")} must, {classes.count("s")} should, '
              f'{classes.count("d")} don’t')
-    rows = "".join(row(section) for section in sections if section["rules"])
-    return f'<div><h2><a href="#{anchor}">{title}</a></h2><p>{count}</p><ul>{rows}</ul></div>'
+    parts = "".join(part(index, section) for index, section in enumerate(s for s in sections if s["rules"]))
+    return f'<div><h2><a href="#{anchor}">{title}</a></h2><p>{count}</p><ul class="contents">{parts}</ul></div>'
 
 
-def navigation(sections):
-    links = "".join(f'<a href="#{s["id"]}">{html.escape(s["title"])}</a>' for s in sections)
-    return f'<nav class="scroll">{links}</nav>'
+def jump_list(title, anchor, sections):
+    """Every section of one text, rules below the ones that have some."""
+    items = "".join(
+        f'<li><a href="#{section["id"]}">{html.escape(section["title"], quote=False)}</a>'
+        f'{rule_lines(section) if section["rules"] else ""}</li>' for section in sections)
+    return f'<p><a href="#{anchor}">{title}</a></p><ul class="contents">{items}</ul>'
+
+
+def floating_contents(guide_sections, secure_sections):
+    return (f'<div class="jump" hidden>{JUMP_BUTTON}<div id="jump-panel" role="navigation" '
+            f'aria-label="Contents, always at hand" hidden>{jump_list("Guide", "guide", guide_sections)}'
+            f'{jump_list("Security page", "security", secure_sections)}</div></div>')
 
 
 def draft_date(markdown):
@@ -287,15 +363,16 @@ def render_page(outline, security, examples, css):
     check_coverage(guide_sections + secure_sections, examples)
     return f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>konnek API guide draft</title>
-<meta name="description" content="Reading view of the draft konnek API guide for small SaaS developers and its companion security page. Shows every must, should and don't rule with a number, linked sources and an example that opens on click, plus a colour-coded map of all rules to jump from. Also known as API style guide, REST guideline or API design rules.">
+<meta name="description" content="Reading view of the draft konnek API guide for small SaaS developers and its companion security page. Shows every must, should and don't rule with a number, linked sources and an example that opens on click, plus a table of contents with every rule marked in the colour of its level. Also known as API style guide, REST guideline or API design rules.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@400;500&display=swap">
 <style>{css}</style></head><body>
-<header class="band"><p class="t">{LOGO} API Guide</p><p class="lead">Draft for review, {draft_date(outline)}. Two texts: the guide, and a security page that it links to. Each square is one rule; select it to jump there. Every rule has an example that you can open. Quote the rule numbers, such as G2.3, when you want something changed. They exist only on this page.</p>
+<header class="band"><p class="t">{LOGO} API Guide</p><p class="lead">Draft for review, {draft_date(outline)}. Two texts: the guide, and a security page that it links to. The table of contents lists every rule; select one to jump there. Every rule has an example that you can open. Quote the rule numbers, such as G2.3, when you want something changed. They exist only on this page.</p>
 <section id="licence"><h2>Licence</h2>{licence}</section>
-<div class="map">{rule_map("Guide", "guide", guide_sections)}{rule_map("Security page", "security", secure_sections)}</div>
-<p class="key"><span><i class="m"></i>must</span><span><i class="s"></i>should</span><span><i class="d"></i>don’t</span><button id="all" type="button">Open all examples</button></p></header>
-<main><article class="band" id="guide">{navigation(guide_sections)}{guide}</article><article class="band alt" id="security">{navigation(secure_sections)}{secure}</article></main>
+<div class="map" role="navigation" aria-label="Contents">{rule_map("Guide", "guide", guide_sections)}{rule_map("Security page", "security", secure_sections)}</div>
+<p class="key"><button id="all" type="button">Open all examples</button></p></header>
+<main><article class="band" id="guide">{guide}</article><article class="band alt" id="security">{secure}</article></main>
+{floating_contents(guide_sections, secure_sections)}
 <script>{SCRIPT}</script>
 </body></html>
 '''

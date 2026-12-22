@@ -55,6 +55,85 @@ def read(name):
     return (render.ROOT / name).read_text(encoding="utf-8")
 
 
+def all_rules(sections):
+    return [rule for section in sections for rule in section["rules"]]
+
+
+def title_of(text):
+    return render.short_title(text)
+
+
+# Rule text (its beginning) -> short title, from the design the owner approved.
+APPROVED_TITLES = [
+    ("name resources as plural nouns", "name resources as plural nouns"),
+    ("use opaque page tokens;", "use opaque page tokens"),
+    ("define what PATCH does:", "define what PATCH does"),
+    ("return an `ETag` and honour `If-Match`;", "return an <code>ETag</code> and honour <code>If-Match</code>"),
+    ("send times in UTC, ending in `Z`;", "send times in UTC, ending in <code>Z</code>"),
+    ("use correct status codes [RFC 9110];", "use correct status codes"),
+    ("publish the timeout (", "publish the timeout"),
+    ("major version in the path (`/v1`);", "major version in the path"),
+    ("publish what counts as a breaking change;", "publish what counts as a breaking change"),
+    ("publish an OpenAPI description;", "publish an OpenAPI description"),
+    ("support and enforce PKCE (S256)", "support and enforce PKCE"),
+    ("match redirect URIs exactly;", "match redirect URIs exactly"),
+    ("use the password grant [RFC 9700 §2.4] or", "use the password grant or the implicit grant"),
+    ("if you offer API keys as a fallback,", "if you offer API keys as a fallback, follow all of these rules"),
+    ("keep access tokens short-lived (", "keep access tokens short-lived"),
+    ("offer narrow permissions (scopes)", "offer narrow permissions"),
+    ("sign every delivery (", "sign every delivery"),
+    ("answer every bad token or API key with 401,",
+     "answer every bad token or API key with 401, a <code>WWW-Authenticate</code> header with "
+     '<code>error="invalid_token"</code>, and a request ID'),
+    ("use 403 only when the credential is valid but lacks a permission,",
+     "use 403 only when the credential is valid but lacks a permission, and name the missing permission"),
+    ("tell the caller whether it is unknown, expired or revoked;",
+     "tell the caller whether it is unknown, expired or revoked"),
+    ("redirect API calls from HTTP to HTTPS;", "redirect API calls from HTTP to HTTPS"),
+    ("retry with growing delays over days;", "retry with growing delays over days"),
+    ("keep the external ID unique per customer;", "keep the external ID unique per customer"),
+    ("accept a wrong value or an unknown field and carry on silently;",
+     "accept a wrong value or an unknown field and carry on silently"),
+    ('filter by "changed since"', 'filter by "changed since"'),
+    ("accept the caller's own external ID", "accept the caller's own external ID and filter by it"),
+    ("give every list a fixed order with a unique tie-breaker,",
+     "give every list a fixed order with a unique tie-breaker, for example change time, then ID"),
+]
+
+
+TOC_OUTLINE = """# Guide (draft for review, 2026-01-02)
+
+## 1. A
+- must: one [konnek]
+
+## 2. B
+- should: two (`x`) [konnek]
+- don't: three
+
+## Plain
+Text.
+
+## 3. C
+- must: four
+
+## 4. D
+- must: five
+"""
+
+TOC_EXAMPLES = "".join(f"## {number} {first}\nx\n\n" for number, first in (
+    ("G1.1", "one"), ("G2.1", "two"), ("G2.2", "three"), ("G3.1", "four"), ("G4.1", "five"), ("S1.1", "check")))
+
+
+def rule_line(number, css, level, short):
+    return (f'<li class="{css}"><a href="#{number}"><span class="no">{number}</span>'
+            f'<b class="lv">{level}</b><span class="what">{short}</span></a></li>')
+
+
+def between(page, start, end):
+    first = page.index(start) + len(start)
+    return page[first:page.index(end, first)]
+
+
 class Structure(HTMLParser):
     """Collects ids and anchors and fails on tags that are not closed in order."""
     VOID = {"meta", "link"}
@@ -96,7 +175,7 @@ class RenderTest(unittest.TestCase):
         page = render.render_page(*texts, read("examples.md"), read("render/style.css"))
         self.check_structure(page)
         expected = sum(len(re.findall(r"^- (?:must|should|don't): ", text, re.M)) for text in texts)
-        self.assertEqual(page.count('class="lv"'), expected)
+        self.assertEqual(between(page, "<main>", "</main>").count('class="lv"'), expected)
         self.assertEqual(page.count("<details>"), expected)
 
     def test_json_in_real_examples_is_valid(self):
@@ -195,7 +274,7 @@ class RenderTest(unittest.TestCase):
     def test_licence_stands_directly_below_the_introduction_and_only_there(self):
         page = render.render_page(OUTLINE, SECURITY, EXAMPLES, "")
         self.assertIn('They exist only on this page.</p>\n<section id="licence"><h2>Licence</h2><p>Free to use.</p>'
-                      '</section>\n<div class="map">', page)
+                      '</section>\n<div class="map" role="navigation" aria-label="Contents">', page)
         self.assertEqual(page.count("Free to use."), 1)
         self.assertNotIn("S-licence", page)
         self.assertIn('<h2 id="S-links">Links</h2>', page)
@@ -224,6 +303,207 @@ class RenderTest(unittest.TestCase):
     def test_unclosed_code_block_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "never closed"):
             render.render_document("```\nx", "G")
+
+    # ---- short titles for the table of contents ----
+
+    def test_short_title_drops_the_source_and_cuts_before_semicolon_or_bracket(self):
+        title = render.short_title
+        self.assertEqual(title("name resources as plural nouns (`/contacts/{id}`) [AIP-122]"),
+                         "name resources as plural nouns")
+        self.assertEqual(title("use opaque page tokens; only an empty next token means the end [AIP-158]"),
+                         "use opaque page tokens")
+        self.assertEqual(title("sign every delivery (event ID, timestamp, body) [Standard Webhooks]"),
+                         "sign every delivery")
+
+    def test_short_title_loses_the_source_even_when_it_holds_a_semicolon_or_bracket(self):
+        self.assertEqual(title_of("answer 401 and a request ID [RFC 9110 §15.5.2; RFC 6750 (3) says so, konnek]"),
+                         "answer 401 and a request ID")
+
+    def test_short_title_loses_an_inline_source_and_its_space(self):
+        self.assertEqual(title_of("use the password grant [RFC 9700 §2.4] or the implicit grant [RFC 9700 §2.1.2, konnek]"),
+                         "use the password grant or the implicit grant")
+
+    def test_short_title_loses_a_trailing_colon(self):
+        self.assertEqual(title_of("if you offer keys, follow all of these rules:"), "if you offer keys, follow all of these rules")
+
+    def test_short_title_is_cut_at_a_colon_that_introduces_the_explanation(self):
+        # The approved design shows "define what PATCH does" for a rule that has no semicolon or bracket.
+        self.assertEqual(title_of("define what PATCH does: a missing field stays unchanged, `null` clears it [RFC 7396]"),
+                         "define what PATCH does")
+
+    def test_short_title_keeps_inline_code_and_never_cuts_inside_it(self):
+        self.assertEqual(title_of("return an `ETag` and honour `If-Match`; answer 412 [RFC 9110]"),
+                         "return an <code>ETag</code> and honour <code>If-Match</code>")
+        self.assertEqual(title_of("send `a; b (c)` in UTC; more [konnek]"), "send <code>a; b (c)</code> in UTC")
+        self.assertEqual(title_of("send `<id>` back"), "send <code>&lt;id&gt;</code> back")
+
+    def test_short_title_keeps_quotes_and_apostrophes_literal(self):
+        self.assertEqual(title_of('filter by "changed since" [konnek]'), 'filter by "changed since"')
+        self.assertEqual(title_of("accept the caller's own ID [konnek]"), "accept the caller's own ID")
+
+    def test_short_title_has_no_links_of_any_kind(self):
+        self.assertEqual(title_of("ask konnek, see S1.1 or https://konnek.de/x or [the page](page.md) [AIP-122]"),
+                         "ask konnek, see S1.1 or https://konnek.de/x or the page")
+
+    def test_short_titles_of_the_real_rules_match_the_approved_examples(self):
+        rules = {}
+        for name, prefix in (("outline.md", "G"), ("security.md", "S")):
+            for number, _, text in all_rules(render.render_document(read(name), prefix)[1]):
+                rules[number] = text
+        for start, expected in APPROVED_TITLES:
+            with self.subTest(start=start):
+                found = [text for text in rules.values() if text.startswith(start)]
+                self.assertEqual(len(found), 1, f"{len(found)} rules begin with {start!r}")
+                self.assertEqual(render.short_title(found[0]), expected)
+
+    def test_every_real_short_title_is_clean(self):
+        for name, prefix in (("outline.md", "G"), ("security.md", "S")):
+            for number, _, text in all_rules(render.render_document(read(name), prefix)[1]):
+                with self.subTest(rule=number):
+                    short = render.short_title(text)
+                    plain = re.sub(r"<code>.*?</code>", "", short)
+                    self.assertTrue(plain.strip())
+                    self.assertNotRegex(plain, r"<a |\[|\]|;| \(|:$")
+
+    # ---- the table of contents in the header ----
+
+    def test_map_is_a_navigation_with_one_column_per_text_and_a_count(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        self.assertIn('<div class="map" role="navigation" aria-label="Contents">'
+                      '<div><h2><a href="#guide">Guide</a></h2><p>5 rules: 3 must, 1 should, 1 don’t</p>'
+                      '<ul class="contents">', page)
+        self.assertIn('<div><h2><a href="#security">Security page</a></h2><p>1 rules: 1 must, 0 should, 0 don’t</p>'
+                      '<ul class="contents">', page)
+
+    def test_map_has_one_part_per_section_with_rules_and_one_line_per_rule(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        guide = between(page, '<ul class="contents">', "</ul></div>")
+        self.assertIn('<li><details class="part" open><summary>1. A <span class="no">1 rule</span></summary><ul>'
+                      + rule_line("G1.1", "m", "must", "one") + "</ul></details></li>", guide)
+        self.assertIn('<li><details class="part"><summary>2. B <span class="no">2 rules</span></summary><ul>'
+                      + rule_line("G2.1", "s", "should", "two")
+                      + rule_line("G2.2", "d", "don't", "three") + "</ul></details></li>", guide)
+
+    def test_map_opens_only_the_first_section_with_rules_of_each_column_and_skips_sections_without(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        header = between(page, '<div class="map"', '<p class="key">')
+        self.assertEqual(re.findall(r'<details class="part"( open)?><summary>(\d)\.', header),
+                         [(" open", "1"), ("", "2"), ("", "3"), ("", "4"), (" open", "1")])
+        self.assertNotIn("Plain", header)
+
+    def test_map_has_no_colour_squares_and_no_legend(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        header = between(page, "<header", "</header>")
+        self.assertNotIn("<i ", header)
+        self.assertNotIn("aria-label=\"Rule ", header)
+        self.assertIn('<p class="key"><button id="all" type="button">Open all examples</button></p></header>', page)
+
+    def test_map_rule_lines_have_no_links_except_their_own(self):
+        page = render.render_page(read("outline.md"), read("security.md"), read("examples.md"), "")
+        header = between(page, '<div class="map"', '<p class="key">')
+        for line in re.findall(r'<span class="what">.*?</span>', header):
+            with self.subTest(line=line):
+                self.assertNotIn("<a ", line)
+
+    def test_real_map_lists_every_rule_once_with_its_section_count(self):
+        page = render.render_page(read("outline.md"), read("security.md"), read("examples.md"), "")
+        header = between(page, '<div class="map"', '<p class="key">')
+        self.assertEqual(header.count('<b class="lv">'), page.count('<li id="'))
+        for count, rules in re.findall(r'<span class="no">(\d+) rules?</span></summary><ul>(.*?)</ul></details>', header):
+            self.assertEqual(int(count), rules.count('<b class="lv">'))
+
+    # ---- the rest of the page ----
+
+    def test_articles_have_no_scroll_navigation_of_their_own(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        self.assertNotIn('class="scroll"', page)
+        self.assertNotIn("<nav", page)
+        self.assertIn('<main><article class="band" id="guide"><h1>', page)
+        self.assertIn('</article><article class="band alt" id="security"><h1>', page)
+        self.assertFalse(hasattr(render, "navigation"))
+
+    def test_lead_and_description_describe_the_table_of_contents(self):
+        page = render.render_page(OUTLINE, SECURITY, EXAMPLES, "")
+        self.assertIn("The table of contents lists every rule; select one to jump there. "
+                      "Every rule has an example that you can open.", page)
+        self.assertNotIn("Each square", page)
+        self.assertIn("plus a table of contents with every rule marked in the colour of its level. "
+                      "Also known as API style guide", page)
+        self.assertNotIn("colour-coded map", page)
+
+    # ---- the floating table of contents ----
+
+    def jump_of(self, page):
+        return between(page, '</main>\n<div class="jump" hidden>', "</div>\n<script>")
+
+    def test_jump_stands_between_main_and_script_with_its_button_and_panel(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        jump = self.jump_of(page)
+        self.assertTrue(jump.startswith(
+            '<button type="button" aria-expanded="false" aria-controls="jump-panel" '
+            'aria-label="Open the table of contents"><svg width="20" height="20" viewBox="0 0 16 16" '
+            'fill="currentColor" aria-hidden="true"><path d="M5 3.5h9a.5.5'))
+        self.assertIn('</svg></button><div id="jump-panel" role="navigation" aria-label="Contents, always at hand" '
+                      'hidden><p><a href="#guide">Guide</a></p><ul class="contents">', jump)
+        self.assertTrue(jump.endswith("</ul></div>"))
+
+    def test_jump_lists_every_section_of_both_texts_with_rules_below_the_ones_that_have_some(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        jump = self.jump_of(page)
+        self.assertIn('<li><a href="#G-1-a">1. A</a><ul>' + rule_line("G1.1", "m", "must", "one") + "</ul></li>", jump)
+        self.assertIn('<li><a href="#G-plain">Plain</a></li>', jump)
+        self.assertIn('<li><a href="#G-4-d">4. D</a><ul>' + rule_line("G4.1", "m", "must", "five") + "</ul></li>", jump)
+        self.assertIn('</ul><p><a href="#security">Security page</a></p><ul class="contents">'
+                      '<li><a href="#S-1-access">1. Access</a><ul>' + rule_line("S1.1", "m", "must", "check")
+                      + '</ul></li><li><a href="#S-links">Links</a></li></ul></div>', jump + "</div>")
+
+    def test_jump_has_no_licence_and_its_lines_are_those_of_the_map(self):
+        page = render.render_page(TOC_OUTLINE, SECURITY, TOC_EXAMPLES, "")
+        jump = self.jump_of(page)
+        self.assertNotIn("icence", jump)
+        self.assertNotIn("<details", jump)
+        header = between(page, '<div class="map"', '<p class="key">')
+        self.assertEqual(re.findall(r'<li class="[msd]">.*?</li>', jump), re.findall(r'<li class="[msd]">.*?</li>', header))
+
+    def test_jump_links_every_section_of_the_real_texts(self):
+        page = render.render_page(read("outline.md"), read("security.md"), read("examples.md"), "")
+        headings = re.findall(r'<h2 id="([GS]-[^"]*)"', page)
+        in_jump = re.findall(r'<li><a href="#([GS]-[^"]*)">', self.jump_of(page))
+        self.assertEqual(in_jump, headings)
+        self.assertIn("G-where-we-differ-from-google", in_jump)
+        self.assertIn("S-links", in_jump)
+        self.assertNotIn("S-licence", in_jump)
+
+    def test_jump_only_links_to_things_that_exist(self):
+        for texts in ((OUTLINE, SECURITY, EXAMPLES), (read("outline.md"), read("security.md"), read("examples.md"))):
+            self.check_structure(render.render_page(*texts, ""))
+
+    # ---- what konnek.tech needs from the page ----
+
+    def test_page_keeps_to_what_the_site_parses(self):
+        page = render.render_page(read("outline.md"), read("security.md"), read("examples.md"), read("render/style.css"))
+        for tag in ("style", "body", "script"):
+            with self.subTest(tag=tag):
+                self.assertEqual(len(re.findall(f"<{tag}[ >]", page)), 1)
+                self.assertEqual(page.count(f"<{tag}>"), 1)
+        self.assertNotIn('id="main"', page)
+        self.assertNotIn('id="copy-status"', page)
+
+    def test_script_opens_only_the_examples_and_runs_the_floating_contents(self):
+        script = render.SCRIPT
+        self.assertIn('querySelectorAll(".rules details")', script)  # not the parts of the map
+        self.assertNotIn('querySelectorAll("details")', script)
+        self.assertIn('getElementById("jump-panel")', script)
+        self.assertIn("jump.hidden = false;", script)
+        self.assertNotIn("</script", script)
+
+    def test_style_has_the_table_of_contents_and_not_the_squares_or_scroll_bar(self):
+        css = read("render/style.css")
+        for selector in (".contents", ".jump", "#jump-panel", ".map summary"):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, css)
+        self.assertNotIn(".scroll", css)
+        self.assertNotIn(".key i", css)
 
 
 if __name__ == "__main__":
