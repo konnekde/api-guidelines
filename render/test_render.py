@@ -27,7 +27,7 @@ Read [security.md](security.md) and **this**.
 ## Licence
 - Errors: not a rule here
 """
-SECURITY = "# Security\n\n## 1. Access\n- must: check\n\n```http\nA: <b>\n```\n"
+SECURITY = "# Security\n\n## 1. Access\n- must: check\n\n```http\nA: <b>\n```\n\n## Licence\nFree to use.\n\n## Links\n- one\n"
 EXAMPLES = """# Examples
 
 ## G1.1 use `<id>`
@@ -191,6 +191,18 @@ class RenderTest(unittest.TestCase):
                       'aria-label="konnek"><svg ', page)
         self.assertIn(">konnek</text></svg></a> API Guide</p>", page)
         self.assertIn("family=Space+Grotesk:wght@400;500", page)
+
+    def test_licence_stands_directly_below_the_introduction_and_only_there(self):
+        page = render.render_page(OUTLINE, SECURITY, EXAMPLES, "")
+        self.assertIn('They exist only on this page.</p>\n<section id="licence"><h2>Licence</h2><p>Free to use.</p>'
+                      '</section>\n<div class="map">', page)
+        self.assertEqual(page.count("Free to use."), 1)
+        self.assertNotIn("S-licence", page)
+        self.assertIn('<h2 id="S-links">Links</h2>', page)
+
+    def test_missing_licence_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "security.md: no section 'Licence'"):
+            render.render_page(OUTLINE, "# Security\n\n## 1. Access\n- must: check", EXAMPLES, "")
 
     def test_page_description_uses_the_standard_meta_tag(self):
         page = render.render_page(OUTLINE, SECURITY, EXAMPLES, "")

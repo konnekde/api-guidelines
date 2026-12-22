@@ -271,8 +271,17 @@ def draft_date(markdown):
     return f"{date.day} {date:%B %Y}"
 
 
+def take_licence(security):
+    """Split the section 'Licence' off security.md, it stands at the top of the page: (the rest, its HTML)."""
+    match = re.search(r"^## Licence\n(.*?)(?=^## |\Z)", security, re.M | re.S)
+    if not match:
+        raise ValueError("security.md: no section 'Licence'")
+    return security[:match.start()] + security[match.end():], render_document(match[1], "")[0]
+
+
 def render_page(outline, security, examples, css):
     examples = read_examples(examples)
+    security, licence = take_licence(security)
     guide, guide_sections = render_document(outline, "G", examples)
     secure, secure_sections = render_document(security, "S", examples)
     check_coverage(guide_sections + secure_sections, examples)
@@ -283,6 +292,7 @@ def render_page(outline, security, examples, css):
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@400;500&display=swap">
 <style>{css}</style></head><body>
 <header class="band"><p class="t">{LOGO} API Guide</p><p class="lead">Draft for review, {draft_date(outline)}. Two texts: the guide, and a security page that it links to. Each square is one rule; select it to jump there. Every rule has an example that you can open. Quote the rule numbers, such as G2.3, when you want something changed. They exist only on this page.</p>
+<section id="licence"><h2>Licence</h2>{licence}</section>
 <div class="map">{rule_map("Guide", "guide", guide_sections)}{rule_map("Security page", "security", secure_sections)}</div>
 <p class="key"><span><i class="m"></i>must</span><span><i class="s"></i>should</span><span><i class="d"></i>don’t</span><button id="all" type="button">Open all examples</button></p></header>
 <main><article class="band" id="guide">{navigation(guide_sections)}{guide}</article><article class="band alt" id="security">{navigation(secure_sections)}{secure}</article></main>

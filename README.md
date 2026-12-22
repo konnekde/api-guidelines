@@ -42,6 +42,6 @@ the visual design of the rendered page: `render/style.css` and the logo in `rend
 you publish your own version, use your own name, logo and design. See [NOTICE](NOTICE).
 
 The rules are written in our own words and cite their sources. The licences of those sources are named in
-[outline.md](outline.md#licence) and [security.md](security.md#licence).
+[outline.md](outline.md#credit-to-google) and [security.md](security.md#licence).
 
 Contact: <info@konnek.de>

@@ -23,6 +23,7 @@ h1{font-size:clamp(28px,4vw,38px);margin-block:24px 16px}h2{font-size:25px;margi
 /* Only the name konnek is underlined; other links show by colour, and by a line while the mouse is on them. */
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 p{margin-block:0 14px;overflow-wrap:anywhere}article>p{max-width:1000px}
+#licence{margin-bottom:32px;font-size:15px}#licence h2{font-size:20px;margin:0 0 8px}#licence p{margin-bottom:8px}
 .map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
 .map h2{margin:0 0 4px}.map ul{list-style:none;margin:0;padding:0}.map li{padding:9px 0;border-top:1px solid var(--line)}
 .map li>a{font-size:15px;text-decoration:none}.map span{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
